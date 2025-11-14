@@ -34,7 +34,7 @@ var nonWinPreflightChecks = []Check{
 }
 
 func genericPreflightChecks(_ crcpreset.Preset) []Check {
-	return []Check{
+	checks := []Check{
 		{
 			configKeySuffix:  "check-admin-helper-cached",
 			checkDescription: "Checking if crc-admin-helper executable is cached",
@@ -44,6 +44,9 @@ func genericPreflightChecks(_ crcpreset.Preset) []Check {
 
 			labels: None,
 		},
+	}
+	checks = append(checks, genericExecutableCacheChecks...)
+	checks = append(checks, []Check{
 		{
 			configKeySuffix:  "check-supported-cpu-arch",
 			checkDescription: "Checking if running on a supported CPU architecture",
@@ -64,7 +67,8 @@ func genericPreflightChecks(_ crcpreset.Preset) []Check {
 
 			labels: None,
 		},
-	}
+	}...)
+	return checks
 }
 
 func checkIfRunningAsNormalUser() error {

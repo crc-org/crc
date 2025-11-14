@@ -49,6 +49,7 @@ if [ ! "${NO_CODESIGN}" -eq "1" ]; then
     sign "${crcBinDir}/crc"
     sign "${crcBinDir}/crc-admin-helper-darwin"
     sign "${crcBinDir}/vfkit"
+    sign "${crcBinDir}/gvproxy"
 fi
 
 pkgbuild --identifier com.redhat.crc --version ${version} \

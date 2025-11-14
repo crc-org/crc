@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/crc-org/crc/v2/pkg/crc/cache"
 	"github.com/crc-org/crc/v2/pkg/crc/manpages"
+	"github.com/crc-org/crc/v2/pkg/crc/version"
 
 	"github.com/crc-org/crc/v2/pkg/crc/adminhelper"
 	"github.com/crc-org/crc/v2/pkg/crc/cluster"
@@ -46,6 +48,20 @@ func memoryCheck(preset crcpreset.Preset) Check {
 
 		labels: None,
 	}
+}
+
+// genericExecutableCacheChecks ensures the helper executables needed on all
+// platforms (gvproxy) are downloaded to the crc cache directory.
+var genericExecutableCacheChecks = []Check{
+	{
+		configKeySuffix:  "check-gvproxy-cached",
+		checkDescription: "Checking if gvproxy executable is cached",
+		check:            checkGVProxyExecutableCached,
+		fixDescription:   "Caching gvproxy executable",
+		fix:              fixGVProxyExecutableCached,
+
+		labels: None,
+	},
 }
 
 var genericCleanupChecks = []Check{
@@ -171,4 +187,36 @@ func removeCrcManPages() error {
 
 func removeCRCHostEntriesFromKnownHosts() error {
 	return ssh.RemoveCRCHostEntriesFromKnownHosts()
+}
+
+// Check if gvproxy executable is cached or not
+func checkGVProxyExecutableCached() error {
+	if version.IsInstaller() {
+		return nil
+	}
+
+	gvproxy := cache.NewGvproxyCache()
+	if !gvproxy.IsCached() {
+		return errors.New("gvproxy executable is not cached")
+	}
+	if err := gvproxy.CheckVersion(); err != nil {
+		return fmt.Errorf("unexpected version of the gvproxy executable: %w", err)
+	}
+	logging.Debug("gvproxy executable already cached")
+
+	return nil
+}
+
+func fixGVProxyExecutableCached() error {
+	if version.IsInstaller() {
+		return nil
+	}
+
+	gvproxy := cache.NewGvproxyCache()
+	if err := gvproxy.EnsureIsCached(); err != nil {
+		return fmt.Errorf("Unable to download gvproxy executable: %w", err)
+	}
+	logging.Debug("gvproxy executable cached")
+
+	return nil
 }
