@@ -51,7 +51,7 @@ func memoryCheck(preset crcpreset.Preset) Check {
 }
 
 // genericExecutableCacheChecks ensures the helper executables needed on all
-// platforms (gvproxy) are downloaded to the crc cache directory.
+// platforms (gvproxy, macadam) are downloaded to the crc cache directory.
 var genericExecutableCacheChecks = []Check{
 	{
 		configKeySuffix:  "check-gvproxy-cached",
@@ -59,6 +59,15 @@ var genericExecutableCacheChecks = []Check{
 		check:            checkGVProxyExecutableCached,
 		fixDescription:   "Caching gvproxy executable",
 		fix:              fixGVProxyExecutableCached,
+
+		labels: None,
+	},
+	{
+		configKeySuffix:  "check-macadam-cached",
+		checkDescription: "Checking if macadam executable is cached",
+		check:            checkMacadamExecutableCached,
+		fixDescription:   "Caching macadam executable",
+		fix:              fixMacadamExecutableCached,
 
 		labels: None,
 	},
@@ -218,5 +227,35 @@ func fixGVProxyExecutableCached() error {
 	}
 	logging.Debug("gvproxy executable cached")
 
+	return nil
+}
+
+// Check if macadam executable is cached or not
+func checkMacadamExecutableCached() error {
+	if version.IsInstaller() {
+		return nil
+	}
+
+	macadam := cache.NewMacadamCache()
+	if !macadam.IsCached() {
+		return fmt.Errorf("macadam executable is not cached")
+	}
+	if err := macadam.CheckVersion(); err != nil {
+		return fmt.Errorf("unexpected version of the macadam executable: %w", err)
+	}
+	logging.Debug("macadam executable already cached")
+	return nil
+}
+
+func fixMacadamExecutableCached() error {
+	if version.IsInstaller() {
+		return nil
+	}
+
+	macadam := cache.NewMacadamCache()
+	if err := macadam.EnsureIsCached(); err != nil {
+		return fmt.Errorf("Unable to download macadam executable: %w", err)
+	}
+	logging.Debug("macadam executable cached")
 	return nil
 }
