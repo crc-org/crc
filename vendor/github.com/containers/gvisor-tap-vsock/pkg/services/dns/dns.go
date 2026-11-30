@@ -3,6 +3,7 @@ package dns
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -31,10 +32,11 @@ type dnsHandler struct {
 	zones     []types.Zone
 	zonesLock sync.RWMutex
 	upstream  upstreamResolver
-	// nameservers are the host's upstream DNS servers ("ip:port") used to
+	// nameservers returns the host's upstream DNS servers ("ip:port") used to
 	// forward raw queries for record types that Go's net.Resolver cannot
-	// look up directly (SOA, PTR, AAAA, CAA, ...).
-	nameservers []string
+	// look up directly (SOA, PTR, CAA, ...). It is called for each
+	// forwarded query so that changes to the host's DNS servers are followed.
+	nameservers func() []string
 	client      *dns.Client
 }
 
@@ -129,6 +131,38 @@ func splitTxt(s string) []string {
 
 	return c
 }
+
+// rcodeForLookupError maps an error returned by the upstream resolver to a DNS
+// response code. Only a definitive "not found" answer is reported as
+// NXDOMAIN; anything else (timeouts, unreachable servers, malformed upstream
+// responses, ...) is reported as SERVFAIL so that clients may retry or try
+// another server instead of caching a negative answer for a name that exists.
+//
+// Go's resolver reports "no such host" both for a name that does not exist and
+// for a name that exists but has no records of the requested type. For the
+// latter the answer must be NOERROR with an empty answer section (NODATA),
+// otherwise clients that ask for several types, like host(1), treat the whole
+// name as nonexistent. So for record types other than A and AAAA, a not found
+// answer is only turned into NXDOMAIN if the name has no addresses either.
+func (h *dnsHandler) rcodeForLookupError(q dns.Question, err error) int {
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		if q.Qtype != dns.TypeA && q.Qtype != dns.TypeAAAA && h.hasAddresses(q.Name) {
+			return dns.RcodeSuccess
+		}
+		return dns.RcodeNameError
+	}
+	log.Debugf("upstream lookup of %s %s failed: %v", q.Name, dns.TypeToString[q.Qtype], err)
+	return dns.RcodeServerFailure
+}
+
+// hasAddresses reports whether the upstream resolver knows an A or AAAA record
+// for name, which proves that the name exists.
+func (h *dnsHandler) hasAddresses(name string) bool {
+	ips, err := h.upstream.LookupIPAddr(context.TODO(), name)
+	return err == nil && len(ips) > 0
+}
+
 func (h *dnsHandler) addAnswers(m *dns.Msg) {
 	for _, q := range m.Question {
 		if done := h.addLocalAnswers(m, q); done {
@@ -137,30 +171,47 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 
 		resolver := h.upstream
 		switch q.Qtype {
-		case dns.TypeA:
+		case dns.TypeA, dns.TypeAAAA:
 			ips, err := resolver.LookupIPAddr(context.TODO(), q.Name)
 			if err != nil {
-				m.Rcode = dns.RcodeNameError
+				m.Rcode = h.rcodeForLookupError(q, err)
 				return
 			}
 			for _, ip := range ips {
-				if len(ip.IP.To4()) != net.IPv4len {
+				if q.Qtype == dns.TypeA {
+					if ip.IP.To4() == nil {
+						continue
+					}
+					m.Answer = append(m.Answer, &dns.A{
+						Hdr: dns.RR_Header{
+							Name:   q.Name,
+							Rrtype: dns.TypeA,
+							Class:  dns.ClassINET,
+							Ttl:    0,
+						},
+						A: ip.IP.To4(),
+					})
 					continue
 				}
-				m.Answer = append(m.Answer, &dns.A{
+
+				// dns.TypeAAA
+				if ip.IP.To4() != nil || ip.IP.To16() == nil {
+					continue
+				}
+				m.Answer = append(m.Answer, &dns.AAAA{
 					Hdr: dns.RR_Header{
 						Name:   q.Name,
-						Rrtype: dns.TypeA,
+						Rrtype: dns.TypeAAAA,
 						Class:  dns.ClassINET,
 						Ttl:    0,
 					},
-					A: ip.IP.To4(),
+					AAAA: ip.IP.To16(),
 				})
 			}
 		case dns.TypeCNAME:
 			cname, err := resolver.LookupCNAME(context.TODO(), q.Name)
 			if err != nil {
-				m.Rcode = dns.RcodeNameError
+				m.Rcode = h.rcodeForLookupError(q, err)
 				return
 			}
 			m.Answer = append(m.Answer, &dns.CNAME{
@@ -175,7 +226,7 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 		case dns.TypeMX:
 			records, err := resolver.LookupMX(context.TODO(), q.Name)
 			if err != nil {
-				m.Rcode = dns.RcodeNameError
+				m.Rcode = h.rcodeForLookupError(q, err)
 				return
 			}
 			for _, mx := range records {
@@ -193,7 +244,7 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 		case dns.TypeNS:
 			records, err := resolver.LookupNS(context.TODO(), q.Name)
 			if err != nil {
-				m.Rcode = dns.RcodeNameError
+				m.Rcode = h.rcodeForLookupError(q, err)
 				return
 			}
 			for _, ns := range records {
@@ -210,7 +261,7 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 		case dns.TypeSRV:
 			_, records, err := resolver.LookupSRV(context.TODO(), "", "", q.Name)
 			if err != nil {
-				m.Rcode = dns.RcodeNameError
+				m.Rcode = h.rcodeForLookupError(q, err)
 				return
 			}
 			for _, srv := range records {
@@ -230,7 +281,7 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 		case dns.TypeTXT:
 			txts, err := resolver.LookupTXT(context.TODO(), q.Name)
 			if err != nil {
-				m.Rcode = dns.RcodeNameError
+				m.Rcode = h.rcodeForLookupError(q, err)
 				return
 			}
 
@@ -246,7 +297,7 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 				})
 			}
 		default:
-			// Record types not handled above (SOA, PTR, AAAA, CAA, ...) are
+			// Record types not handled above (SOA, PTR, CAA, ...) are
 			// forwarded verbatim to the host's upstream nameservers, since
 			// Go's net.Resolver has no generic query for them.
 			h.addAnswersFromNameservers(m, q)
@@ -258,7 +309,8 @@ func (h *dnsHandler) addAnswers(m *dns.Msg) {
 // nameservers and copies the response back into m. It is used as the fallback
 // for record types that the typed net.Resolver cannot resolve.
 func (h *dnsHandler) addAnswersFromNameservers(m *dns.Msg, q dns.Question) {
-	if len(h.nameservers) == 0 {
+	nameservers := h.nameservers()
+	if len(nameservers) == 0 {
 		// No upstream discovered (e.g. Windows, no /etc/resolv.conf): preserve
 		// the previous behavior (empty NOERROR) and leave the Rcode untouched.
 		return
@@ -268,7 +320,7 @@ func (h *dnsHandler) addAnswersFromNameservers(m *dns.Msg, q dns.Question) {
 	req.SetQuestion(q.Name, q.Qtype)
 	req.RecursionDesired = true
 
-	for _, ns := range h.nameservers {
+	for _, ns := range nameservers {
 		resp, _, err := h.client.Exchange(req, ns)
 		if err != nil || resp == nil {
 			continue
@@ -285,22 +337,6 @@ func (h *dnsHandler) addAnswersFromNameservers(m *dns.Msg, q dns.Question) {
 
 	// The upstream servers are known but none could be reached.
 	m.Rcode = dns.RcodeServerFailure
-}
-
-// hostNameservers returns the upstream DNS servers ("ip:port") configured on
-// the host. /etc/resolv.conf exists on Linux and macOS; on other platforms
-// (e.g. Windows) it is absent and an empty list is returned.
-func hostNameservers() []string {
-	conf, err := dns.ClientConfigFromFile("/etc/resolv.conf")
-	if err != nil {
-		log.Warnf("cannot read /etc/resolv.conf, DNS queries for SOA/PTR/AAAA and other unhandled types will not be forwarded: %v", err)
-		return nil
-	}
-	servers := make([]string, 0, len(conf.Servers))
-	for _, s := range conf.Servers {
-		servers = append(servers, net.JoinHostPort(s, conf.Port))
-	}
-	return servers
 }
 
 type Server struct {
@@ -320,7 +356,7 @@ func NewWithUpstreamResolver(udpConn net.PacketConn, tcpLn net.Listener, zones [
 	handler := &dnsHandler{
 		zones:       zones,
 		upstream:    upstream,
-		nameservers: hostNameservers(),
+		nameservers: newResolvConf(hostResolvConf).nameservers,
 		client:      &dns.Client{},
 	}
 	return &Server{udpConn: udpConn, tcpLn: tcpLn, handler: handler}, nil
