@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"sync"
 
 	"github.com/crc-org/crc/v2/pkg/crc/preset"
 	"github.com/spf13/cast"
@@ -23,6 +24,8 @@ type Config struct {
 	settingsByName map[string]Setting
 
 	valueChangeNotifiers map[string]ValueChangedFunc
+
+	rwMutex sync.RWMutex
 }
 
 func New(storage, secretStorage RawStorage) *Config {
@@ -41,6 +44,8 @@ func New(storage, secretStorage RawStorage) *Config {
 // - config with no value set
 func (c *Config) AllConfigs() map[string]SettingValue {
 	var allConfigs = make(map[string]SettingValue)
+	c.rwMutex.RLock()
+	defer c.rwMutex.RUnlock()
 	for key := range c.settingsByName {
 		allConfigs[key] = c.Get(key)
 	}
@@ -49,6 +54,8 @@ func (c *Config) AllConfigs() map[string]SettingValue {
 
 func (c *Config) AllSettings() []Setting {
 	var settings []Setting
+	c.rwMutex.RLock()
+	defer c.rwMutex.RUnlock()
 	for _, setting := range c.settingsByName {
 		settings = append(settings, setting)
 	}
@@ -58,6 +65,8 @@ func (c *Config) AllSettings() []Setting {
 // AddSetting returns a filled struct of ConfigSetting
 // takes the config name and default value as arguments
 func (c *Config) AddSetting(name string, defValue interface{}, validationFn ValidationFnType, callbackFn SetFn, help string) {
+	c.rwMutex.Lock()
+	defer c.rwMutex.Unlock()
 	c.settingsByName[name] = Setting{
 		Name:         name,
 		defaultValue: defValue,
@@ -69,6 +78,8 @@ func (c *Config) AddSetting(name string, defValue interface{}, validationFn Vali
 }
 
 func (c *Config) validate(key string, value interface{}) error {
+	c.rwMutex.RLock()
+	defer c.rwMutex.RUnlock()
 	ok, expectedValue := c.settingsByName[key].validationFn(value)
 	if !ok {
 		return fmt.Errorf(invalidProp, value, key, expectedValue)
@@ -78,6 +89,8 @@ func (c *Config) validate(key string, value interface{}) error {
 
 // Set sets the value for a given config key
 func (c *Config) Set(key string, value interface{}) (string, error) {
+	c.rwMutex.Lock()
+	defer c.rwMutex.Unlock()
 	setting, ok := c.settingsByName[key]
 	if !ok {
 		return "", fmt.Errorf(configPropDoesntExistMsg, key)
@@ -142,13 +155,19 @@ func (c *Config) Set(key string, value interface{}) (string, error) {
 		}
 	}
 
+	// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
+	c.rwMutex.Unlock()
+
 	c.valueChangeNotify(key, value)
 
+	c.rwMutex.Lock()
 	return c.settingsByName[key].callbackFn(key, castValue), nil
 }
 
 // Unset unsets a given config key
 func (c *Config) Unset(key string) (string, error) {
+	c.rwMutex.Lock()
+	defer c.rwMutex.Unlock()
 	setting, ok := c.settingsByName[key]
 	if !ok {
 		return "", fmt.Errorf(configPropDoesntExistMsg, key)
@@ -162,13 +181,20 @@ func (c *Config) Unset(key string) (string, error) {
 			return "", err
 		}
 	}
+	// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
+	c.rwMutex.Unlock()
 
 	c.valueChangeNotify(key, nil)
+
+	// lock rwMutex again for `defer c.rwMutex.RUnlock()`
+	c.rwMutex.Lock()
 
 	return fmt.Sprintf("Successfully unset configuration property '%s'", key), nil
 }
 
 func (c *Config) RegisterNotifier(key string, changeNotifier ValueChangedFunc) error {
+	c.rwMutex.Lock()
+	defer c.rwMutex.Unlock()
 	if _, hasKey := c.valueChangeNotifiers[key]; hasKey {
 		return fmt.Errorf("Config change notifier already registered for %s", key)
 	}
@@ -179,15 +205,21 @@ func (c *Config) RegisterNotifier(key string, changeNotifier ValueChangedFunc) e
 }
 
 func (c *Config) valueChangeNotify(key string, value interface{}) {
+	c.rwMutex.RLock()
 	changeNotifier, hasKey := c.valueChangeNotifiers[key]
 	if !hasKey {
+		c.rwMutex.RUnlock()
 		return
 	}
+	c.rwMutex.RUnlock()
 
+	// changeNotifier assumes it’s called without any locks taken
 	changeNotifier(c, key, value)
 }
 
 func (c *Config) Get(key string) SettingValue {
+	c.rwMutex.RLock()
+	defer c.rwMutex.RUnlock()
 	setting, ok := c.settingsByName[key]
 	if !ok {
 		return SettingValue{
