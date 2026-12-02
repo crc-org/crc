@@ -17,7 +17,7 @@ const (
 )
 
 func newTestConfig(configFile, envPrefix string) (*Config, error) {
-	validCPUs := func(value interface{}) (bool, string) {
+	validCPUs := func(value interface{}, _ ConfigReader) (bool, string) {
 		return validateCPUs(value, preset.OpenShift)
 	}
 	storage, err := NewViperStorage(configFile, envPrefix)
@@ -142,7 +142,7 @@ func TestViperConfigBindFlagSet(t *testing.T) {
 	dir := t.TempDir()
 	configFile := filepath.Join(dir, "crc.json")
 
-	validCPUs := func(value interface{}) (bool, string) {
+	validCPUs := func(value interface{}, _ ConfigReader) (bool, string) {
 		return validateCPUs(value, preset.OpenShift)
 	}
 	storage, err := NewViperStorage(configFile, "CRC")
