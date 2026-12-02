@@ -103,15 +103,30 @@ func (c *Config) validateLocked(key string, value interface{}) error {
 
 // Set sets the value for a given config key
 func (c *Config) Set(key string, value interface{}) (string, error) {
-	c.rwMutex.Lock()
-	defer c.rwMutex.Unlock()
+	msg, notifyValue, err := func() (string, interface{}, error) {
+		c.rwMutex.Lock()
+		defer c.rwMutex.Unlock()
+		return c.setLocked(key, value)
+	}()
+	if err != nil {
+		return "", err
+	}
+	// notifiers can access the config, so they must be called without rwMutex held
+	c.valueChangeNotify(key, notifyValue)
+	return msg, nil
+}
+
+// setLocked must be called with rwMutex held for writing
+// It returns the message from the setting callback, and the value to pass to
+// the change notifier
+func (c *Config) setLocked(key string, value interface{}) (string, interface{}, error) {
 	setting, ok := c.settingsByName[key]
 	if !ok {
-		return "", fmt.Errorf(configPropDoesntExistMsg, key)
+		return "", nil, fmt.Errorf(configPropDoesntExistMsg, key)
 	}
 
 	if err := c.validateLocked(key, value); err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	var castValue interface{}
@@ -120,32 +135,32 @@ func (c *Config) Set(key string, value interface{}) (string, error) {
 	case int:
 		castValue, err = cast.ToIntE(value)
 		if err != nil {
-			return "", fmt.Errorf(invalidProp, value, key, err)
+			return "", nil, fmt.Errorf(invalidProp, value, key, err)
 		}
 	case uint:
 		castValue, err = cast.ToUintE(value)
 		if err != nil {
-			return "", fmt.Errorf(invalidProp, value, key, err)
+			return "", nil, fmt.Errorf(invalidProp, value, key, err)
 		}
 	case string, Secret:
 		castValue = cast.ToString(value)
 	case bool:
 		castValue, err = cast.ToBoolE(value)
 		if err != nil {
-			return "", fmt.Errorf(invalidProp, value, key, err)
+			return "", nil, fmt.Errorf(invalidProp, value, key, err)
 		}
 	case Path:
 		path := cast.ToString(value)
 		path, err := filepath.Abs(path)
 		if err != nil {
-			return "", fmt.Errorf(invalidProp, value, key, err)
+			return "", nil, fmt.Errorf(invalidProp, value, key, err)
 		}
 		castValue = path
 
 	case preset.Preset:
 		castValue = cast.ToString(value)
 	default:
-		return "", fmt.Errorf(invalidType, value, key)
+		return "", nil, fmt.Errorf(invalidType, value, key)
 	}
 
 	// Make sure if user try to set same value which
@@ -154,52 +169,36 @@ func (c *Config) Set(key string, value interface{}) (string, error) {
 	// ~/.crc/crc.json (viper config) file.
 	if setting.defaultValue == castValue {
 		if err := c.unsetLocked(key); err != nil {
-			return "", err
+			return "", nil, err
 		}
-
-		// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
-		c.rwMutex.Unlock()
-
-		c.valueChangeNotify(key, nil)
-
-		c.rwMutex.Lock()
-		return c.settingsByName[key].callbackFn(key, castValue), nil
+		return setting.callbackFn(key, castValue), nil, nil
 	}
 
 	if setting.isSecret {
 		if err := c.secretStorage.Set(key, castValue); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	} else {
 		if err := c.storage.Set(key, castValue); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
 
-	// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
-	c.rwMutex.Unlock()
-
-	c.valueChangeNotify(key, value)
-
-	c.rwMutex.Lock()
-	return c.settingsByName[key].callbackFn(key, castValue), nil
+	return setting.callbackFn(key, castValue), value, nil
 }
 
 // Unset unsets a given config key
 func (c *Config) Unset(key string) (string, error) {
-	c.rwMutex.Lock()
-	defer c.rwMutex.Unlock()
-	if err := c.unsetLocked(key); err != nil {
+	err := func() error {
+		c.rwMutex.Lock()
+		defer c.rwMutex.Unlock()
+		return c.unsetLocked(key)
+	}()
+	if err != nil {
 		return "", err
 	}
-	// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
-	c.rwMutex.Unlock()
-
+	// notifiers can access the config, so they must be called without rwMutex held
 	c.valueChangeNotify(key, nil)
-
-	// lock rwMutex again for `defer c.rwMutex.Unlock()`
-	c.rwMutex.Lock()
-
 	return fmt.Sprintf("Successfully unset configuration property '%s'", key), nil
 }
 
