@@ -47,7 +47,7 @@ func (c *Config) AllConfigs() map[string]SettingValue {
 	c.rwMutex.RLock()
 	defer c.rwMutex.RUnlock()
 	for key := range c.settingsByName {
-		allConfigs[key] = c.Get(key)
+		allConfigs[key] = c.getLocked(key)
 	}
 	return allConfigs
 }
@@ -80,7 +80,21 @@ func (c *Config) AddSetting(name string, defValue interface{}, validationFn Vali
 func (c *Config) validate(key string, value interface{}) error {
 	c.rwMutex.RLock()
 	defer c.rwMutex.RUnlock()
-	ok, expectedValue := c.settingsByName[key].validationFn(value)
+	return c.validateLocked(key, value)
+}
+
+// lockedReader gives read access to a Config whose rwMutex is already held
+type lockedReader struct {
+	c *Config
+}
+
+func (r lockedReader) Get(key string) SettingValue {
+	return r.c.getLocked(key)
+}
+
+// validateLocked must be called with rwMutex held
+func (c *Config) validateLocked(key string, value interface{}) error {
+	ok, expectedValue := c.settingsByName[key].validationFn(value, lockedReader{c})
 	if !ok {
 		return fmt.Errorf(invalidProp, value, key, expectedValue)
 	}
@@ -96,7 +110,7 @@ func (c *Config) Set(key string, value interface{}) (string, error) {
 		return "", fmt.Errorf(configPropDoesntExistMsg, key)
 	}
 
-	if err := c.validate(key, value); err != nil {
+	if err := c.validateLocked(key, value); err != nil {
 		return "", err
 	}
 
@@ -139,9 +153,16 @@ func (c *Config) Set(key string, value interface{}) (string, error) {
 	// anyway make it default and don't update it
 	// ~/.crc/crc.json (viper config) file.
 	if setting.defaultValue == castValue {
-		if _, err := c.Unset(key); err != nil {
+		if err := c.unsetLocked(key); err != nil {
 			return "", err
 		}
+
+		// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
+		c.rwMutex.Unlock()
+
+		c.valueChangeNotify(key, nil)
+
+		c.rwMutex.Lock()
 		return c.settingsByName[key].callbackFn(key, castValue), nil
 	}
 
@@ -168,28 +189,30 @@ func (c *Config) Set(key string, value interface{}) (string, error) {
 func (c *Config) Unset(key string) (string, error) {
 	c.rwMutex.Lock()
 	defer c.rwMutex.Unlock()
-	setting, ok := c.settingsByName[key]
-	if !ok {
-		return "", fmt.Errorf(configPropDoesntExistMsg, key)
-	}
-	if setting.isSecret {
-		if err := c.secretStorage.Unset(key); err != nil {
-			return "", err
-		}
-	} else {
-		if err := c.storage.Unset(key); err != nil {
-			return "", err
-		}
+	if err := c.unsetLocked(key); err != nil {
+		return "", err
 	}
 	// drop rwMutex lock while calling c.valueChangeNotify() to avoid deadlocks
 	c.rwMutex.Unlock()
 
 	c.valueChangeNotify(key, nil)
 
-	// lock rwMutex again for `defer c.rwMutex.RUnlock()`
+	// lock rwMutex again for `defer c.rwMutex.Unlock()`
 	c.rwMutex.Lock()
 
 	return fmt.Sprintf("Successfully unset configuration property '%s'", key), nil
+}
+
+// unsetLocked must be called with rwMutex held for writing
+func (c *Config) unsetLocked(key string) error {
+	setting, ok := c.settingsByName[key]
+	if !ok {
+		return fmt.Errorf(configPropDoesntExistMsg, key)
+	}
+	if setting.isSecret {
+		return c.secretStorage.Unset(key)
+	}
+	return c.storage.Unset(key)
 }
 
 func (c *Config) RegisterNotifier(key string, changeNotifier ValueChangedFunc) error {
@@ -220,6 +243,11 @@ func (c *Config) valueChangeNotify(key string, value interface{}) {
 func (c *Config) Get(key string) SettingValue {
 	c.rwMutex.RLock()
 	defer c.rwMutex.RUnlock()
+	return c.getLocked(key)
+}
+
+// getLocked must be called with rwMutex held
+func (c *Config) getLocked(key string) SettingValue {
 	setting, ok := c.settingsByName[key]
 	if !ok {
 		return SettingValue{

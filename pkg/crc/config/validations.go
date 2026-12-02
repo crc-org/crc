@@ -8,6 +8,7 @@ import (
 	"go.podman.io/common/pkg/strongunits"
 
 	"github.com/crc-org/crc/v2/pkg/crc/constants"
+	"github.com/crc-org/crc/v2/pkg/crc/network"
 	"github.com/crc-org/crc/v2/pkg/crc/network/httpproxy"
 	crcpreset "github.com/crc-org/crc/v2/pkg/crc/preset"
 	"github.com/crc-org/crc/v2/pkg/crc/validation"
@@ -16,7 +17,7 @@ import (
 
 // ValidateBool is a fail safe in the case user
 // makes a typo for boolean config values
-func ValidateBool(value interface{}) (bool, string) {
+func ValidateBool(value interface{}, _ ConfigReader) (bool, string) {
 	if _, err := cast.ToBoolE(value); err != nil {
 		return false, "must be true or false"
 	}
@@ -24,7 +25,7 @@ func ValidateBool(value interface{}) (bool, string) {
 	return true, ""
 }
 
-func validateString(value interface{}) (bool, string) {
+func validateString(value interface{}, _ ConfigReader) (bool, string) {
 	if _, err := cast.ToStringE(value); err != nil {
 		return false, "must be a valid string"
 	}
@@ -32,7 +33,7 @@ func validateString(value interface{}) (bool, string) {
 }
 
 // validateDiskSize checks if provided disk size is valid in the config
-func validateDiskSize(value interface{}) (bool, string) {
+func validateDiskSize(value interface{}, _ ConfigReader) (bool, string) {
 	valueAsInt, err := cast.ToUintE(value)
 	if err != nil {
 		return false, fmt.Sprintf("could not convert '%s' to integer", value)
@@ -46,7 +47,7 @@ func validateDiskSize(value interface{}) (bool, string) {
 }
 
 // validatePersistentVolumeSize checks if provided disk size is valid in the config
-func validatePersistentVolumeSize(value interface{}) (bool, string) {
+func validatePersistentVolumeSize(value interface{}, _ ConfigReader) (bool, string) {
 	diskSize, err := cast.ToIntE(value)
 	if err != nil {
 		return false, fmt.Sprintf("could not convert '%s' to integer", value)
@@ -92,8 +93,33 @@ func validateBundlePath(value interface{}, preset crcpreset.Preset) (bool, strin
 	return true, ""
 }
 
+func validCPUs(value interface{}, cfg ConfigReader) (bool, string) {
+	return validateCPUs(value, GetPreset(cfg))
+}
+
+func validMemory(value interface{}, cfg ConfigReader) (bool, string) {
+	return validateMemory(value, GetPreset(cfg))
+}
+
+func validBundlePath(value interface{}, cfg ConfigReader) (bool, string) {
+	return validateBundlePath(value, GetPreset(cfg))
+}
+
+func validateHostNetworkAccess(value interface{}, cfg ConfigReader) (bool, string) {
+	mode := GetNetworkMode(cfg)
+	if mode != network.UserNetworkingMode {
+		return false, fmt.Sprintf("%s can only be used with %s set to '%s'",
+			HostNetworkAccess, NetworkMode, network.UserNetworkingMode)
+	}
+	return ValidateBool(value, cfg)
+}
+
+func validateNetworkMode(value interface{}, _ ConfigReader) (bool, string) {
+	return network.ValidateMode(value)
+}
+
 // validateIP checks if provided IP is valid
-func validateIPAddress(value interface{}) (bool, string) {
+func validateIPAddress(value interface{}, _ ConfigReader) (bool, string) {
 	if err := validation.ValidateIPAddress(cast.ToString(value)); err != nil {
 		return false, err.Error()
 	}
@@ -101,7 +127,7 @@ func validateIPAddress(value interface{}) (bool, string) {
 }
 
 // validatePath checks if provided path is exist
-func validatePath(value interface{}) (bool, string) {
+func validatePath(value interface{}, _ ConfigReader) (bool, string) {
 	if err := validation.ValidatePath(cast.ToString(value)); err != nil {
 		return false, err.Error()
 	}
@@ -109,7 +135,7 @@ func validatePath(value interface{}) (bool, string) {
 }
 
 // validateHTTPProxy checks if given URI is valid for a HTTP proxy
-func validateHTTPProxy(value interface{}) (bool, string) {
+func validateHTTPProxy(value interface{}, _ ConfigReader) (bool, string) {
 	if err := httpproxy.ValidateProxyURL(cast.ToString(value), false); err != nil {
 		return false, err.Error()
 	}
@@ -117,7 +143,7 @@ func validateHTTPProxy(value interface{}) (bool, string) {
 }
 
 // validateHTTPSProxy checks if given URI is valid for a HTTPS proxy
-func validateHTTPSProxy(value interface{}) (bool, string) {
+func validateHTTPSProxy(value interface{}, _ ConfigReader) (bool, string) {
 	if err := httpproxy.ValidateProxyURL(cast.ToString(value), true); err != nil {
 		return false, err.Error()
 	}
@@ -125,14 +151,14 @@ func validateHTTPSProxy(value interface{}) (bool, string) {
 }
 
 // validateNoProxy checks if the NoProxy string has the correct format
-func validateNoProxy(value interface{}) (bool, string) {
+func validateNoProxy(value interface{}, _ ConfigReader) (bool, string) {
 	if strings.Contains(cast.ToString(value), " ") {
 		return false, "NoProxy string can't contain spaces"
 	}
 	return true, ""
 }
 
-func validateYesNo(value interface{}) (bool, string) {
+func validateYesNo(value interface{}, _ ConfigReader) (bool, string) {
 	if cast.ToString(value) == "yes" || cast.ToString(value) == "no" {
 		return true, ""
 	}
@@ -142,7 +168,7 @@ func validateYesNo(value interface{}) (bool, string) {
 // validatePreset checks if given Preset is valid for CRC cluster creation
 // There is an additional check to throw unsupported operation exception in
 // case of using 'okd' preset value on top of ARM architecture.
-func validatePreset(value interface{}) (bool, string) {
+func validatePreset(value interface{}, _ ConfigReader) (bool, string) {
 	parsedPreset, err := crcpreset.ParsePresetE(cast.ToString(value))
 	if err != nil {
 		return false, fmt.Sprintf("Unknown preset. Only %s are valid.", crcpreset.AllPresets())
@@ -154,7 +180,7 @@ func validatePreset(value interface{}) (bool, string) {
 	return true, ""
 }
 
-func validatePort(value interface{}) (bool, string) {
+func validatePort(value interface{}, _ ConfigReader) (bool, string) {
 	port, err := cast.ToUintE(value)
 	if err != nil {
 		return false, "Requires integer value in range of 1024-65535"
