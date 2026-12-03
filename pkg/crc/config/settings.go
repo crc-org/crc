@@ -41,27 +41,6 @@ const (
 )
 
 func RegisterSettings(cfg *Config) {
-	validateHostNetworkAccess := func(value interface{}) (bool, string) {
-		mode := GetNetworkMode(cfg)
-		if mode != network.UserNetworkingMode {
-			return false, fmt.Sprintf("%s can only be used with %s set to '%s'",
-				HostNetworkAccess, NetworkMode, network.UserNetworkingMode)
-		}
-		return ValidateBool(value)
-	}
-
-	validCPUs := func(value interface{}) (bool, string) {
-		return validateCPUs(value, GetPreset(cfg))
-	}
-
-	validMemory := func(value interface{}) (bool, string) {
-		return validateMemory(value, GetPreset(cfg))
-	}
-
-	validBundlePath := func(value interface{}) (bool, string) {
-		return validateBundlePath(value, GetPreset(cfg))
-	}
-
 	// Preset setting should be on top because CPUs/Memory config depend on it.
 	cfg.AddSetting(Preset, version.GetDefaultPreset().String(), validatePreset, RequiresDeleteAndSetupMsg,
 		fmt.Sprintf("Virtual machine preset (valid values are: %s)", preset.AllPresets()))
@@ -89,7 +68,7 @@ func RegisterSettings(cfg *Config) {
 		"Mounts the host's home directory into the CRC VM (true/false, default: true)")
 
 	if !version.IsInstaller() {
-		cfg.AddSetting(NetworkMode, string(defaultNetworkMode()), network.ValidateMode, network.SuccessfullyAppliedMode,
+		cfg.AddSetting(NetworkMode, string(defaultNetworkMode()), validateNetworkMode, network.SuccessfullyAppliedMode,
 			fmt.Sprintf("Network mode (%s or %s)", network.UserNetworkingMode, network.SystemNetworkingMode))
 	}
 
@@ -148,7 +127,7 @@ func defaultBundlePath(cfg Storage) string {
 	return constants.GetDefaultBundlePath(GetPreset(cfg))
 }
 
-func GetPreset(config Storage) preset.Preset {
+func GetPreset(config ConfigReader) preset.Preset {
 	return preset.ParsePreset(config.Get(Preset).AsString())
 }
 
@@ -156,7 +135,7 @@ func defaultNetworkMode() network.Mode {
 	return network.UserNetworkingMode
 }
 
-func GetNetworkMode(config Storage) network.Mode {
+func GetNetworkMode(config ConfigReader) network.Mode {
 	if version.IsInstaller() {
 		return network.UserNetworkingMode
 	}

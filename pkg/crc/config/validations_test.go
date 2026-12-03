@@ -21,7 +21,7 @@ func TestValidatePresetWithVariousPresetValues(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.presetValue, func(t *testing.T) {
 			// When
-			validationPass, validationMessage := validatePreset(tt.presetValue)
+			validationPass, validationMessage := validatePreset(tt.presetValue, nil)
 
 			// Then
 			assert.Equal(t, tt.validationPassed, validationPass)
@@ -36,7 +36,7 @@ func TestValidationPreset_WhenOKDProvidedOnNonArmArchitecture_thenValidationSucc
 		t.Skip("Skipping test; running on ARM architecture")
 	}
 	// When
-	validationPass, validationMessage := validatePreset("okd")
+	validationPass, validationMessage := validatePreset("okd", nil)
 	// Then
 	assert.Equal(t, true, validationPass)
 	assert.Equal(t, "", validationMessage)
@@ -48,7 +48,7 @@ func TestValidationPreset_WhenOKDProvidedOnArmArchitecture_thenValidationFailure
 		t.Skip("Skipping test; not running on ARM architecture")
 	}
 	// When
-	validationPass, validationMessage := validatePreset("okd")
+	validationPass, validationMessage := validatePreset("okd", nil)
 	// Then
 	assert.Equal(t, false, validationPass)
 	assert.Equal(t, fmt.Sprintf("preset 'okd' is not supported on %s architecture, please use different preset value", runtime.GOARCH), validationMessage)
@@ -71,7 +71,7 @@ func TestValidateHTTPProxy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			actualValidationResult, actualValidationStr := validateHTTPProxy(tt.noProxyValue)
+			actualValidationResult, actualValidationStr := validateHTTPProxy(tt.noProxyValue, nil)
 			if actualValidationStr != tt.expectedValidationStr {
 				t.Errorf("validateHTTPProxy(%s) : got %v, want %v", tt.noProxyValue, actualValidationStr, tt.expectedValidationStr)
 			}
@@ -99,7 +99,7 @@ func TestValidateHTTPSProxy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			actualValidationResult, actualValidationStr := validateHTTPSProxy(tt.noProxyValue)
+			actualValidationResult, actualValidationStr := validateHTTPSProxy(tt.noProxyValue, nil)
 			if actualValidationStr != tt.expectedValidationStr {
 				t.Errorf("validateHTTPSProxy(%s) : got %v, want %v", tt.noProxyValue, actualValidationStr, tt.expectedValidationStr)
 			}
@@ -126,7 +126,7 @@ func TestValidateNoProxy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			actualValidationResult, actualValidationStr := validateNoProxy(tt.noProxyValue)
+			actualValidationResult, actualValidationStr := validateNoProxy(tt.noProxyValue, nil)
 			if actualValidationStr != tt.expectedValidationStr {
 				t.Errorf("validateNoProxy(%s) : got %v, want %v", tt.noProxyValue, actualValidationStr, tt.expectedValidationStr)
 			}
@@ -151,7 +151,7 @@ func TestValidatePersistentVolumeSize(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			actualValidationResult, _ := validatePersistentVolumeSize(tt.persistentVolumeSize)
+			actualValidationResult, _ := validatePersistentVolumeSize(tt.persistentVolumeSize, nil)
 			if actualValidationResult != tt.expectedValidationResult {
 				t.Errorf("validatePersistentVolumeSize(%s) : got %v, want %v", tt.persistentVolumeSize, actualValidationResult, tt.expectedValidationResult)
 			}

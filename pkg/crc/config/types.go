@@ -45,8 +45,15 @@ func (v SettingValue) AsUInt() uint {
 	return cast.ToUint(v.Value)
 }
 
-// validationFnType takes the key, value as args and checks if valid
-type ValidationFnType func(interface{}) (bool, string)
+// ConfigReader gives validation functions read-only access to the config
+type ConfigReader interface {
+	Get(key string) SettingValue
+}
+
+// ValidationFnType takes the value to validate as argument and checks if it is valid.
+// Validation functions are called with the Config lock held, so they must
+// only access the config through the ConfigReader they are given.
+type ValidationFnType func(value interface{}, cfg ConfigReader) (bool, string)
 type SetFn func(string, interface{}) string
 
 // RawStorage stores any key-value pair without validation
