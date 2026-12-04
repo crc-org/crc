@@ -13,7 +13,7 @@ require (
 	github.com/cheggaaa/pb/v3 v3.3.0
 	github.com/containers/gvisor-tap-vsock v0.9.1
 	github.com/containers/libhvee v0.11.0
-	github.com/coreos/go-systemd/v22 v22.7.0
+	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/crc-org/admin-helper v0.5.8
 	github.com/crc-org/machine v0.0.0-20260805175039-d3388f63e9f9
 	github.com/crc-org/vfkit v0.6.4
