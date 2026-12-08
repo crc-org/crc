@@ -52,6 +52,8 @@ type DomainControllerPCITarget struct {
 	NUMANode   *uint
 	Hotplug    string
 	MemReserve *uint64
+	Speed      string
+	Width      string
 }
 
 type DomainControllerPCI struct {
@@ -227,8 +229,9 @@ type DomainDiskSourceNVMEPCI struct {
 }
 
 type DomainDiskSourceBlock struct {
-	Dev      string                 `xml:"dev,attr,omitempty"`
-	SecLabel []DomainDeviceSecLabel `xml:"seclabel"`
+	Dev               string                 `xml:"dev,attr,omitempty"`
+	AcceptReadOnlyDev string                 `xml:"accept-read-only-dev,attr,omitempty"`
+	SecLabel          []DomainDeviceSecLabel `xml:"seclabel"`
 }
 
 type DomainDiskSourceDir struct {
@@ -372,6 +375,7 @@ type DomainDiskTarget struct {
 	Removable    string `xml:"removable,attr,omitempty"`
 	RotationRate uint   `xml:"rotation_rate,attr,omitempty"`
 	DPOFUA       string `xml:"dpofua,attr,omitempty"`
+	FUA          string `xml:"fua,attr,omitempty"`
 }
 
 type DomainDiskEncryption struct {
@@ -1891,6 +1895,7 @@ type DomainHostdevSubsysPCIDriver struct {
 	Name    string `xml:"name,attr,omitempty"`
 	Model   string `xml:"model,attr,omitempty"`
 	IommuFD string `xml:"iommufd,attr,omitempty"`
+	ATS     string `xml:"ats,attr,omitempty"`
 }
 
 type DomainHostdevSubsysPCI struct {
@@ -2094,6 +2099,10 @@ type DomainIOMMUDriver struct {
 	RIL            string                    `xml:"ril,attr,omitempty"`
 	SSIDSize       string                    `xml:"ssidsize,attr,omitempty"`
 	OAS            string                    `xml:"oas,attr,omitempty"`
+	ScalableMode   string                    `xml:"scalable_mode,attr,omitempty"`
+	FSTS           string                    `xml:"fsts,attr,omitempty"`
+	PASIDBits      uint                      `xml:"pasid_bits,attr,omitempty"`
+	SVM            string                    `xml:"svm,attr,omitempty"`
 	Granule        *DomainIOMMUDriverGranule `xml:"granule"`
 }
 
@@ -2163,6 +2172,8 @@ type DomainTPMBackendEmulator struct {
 	Encryption      *DomainTPMBackendEncryption `xml:"encryption"`
 	PersistentState string                      `xml:"persistent_state,attr,omitempty"`
 	Debug           uint                        `xml:"debug,attr,omitempty"`
+	Backup          string                      `xml:"backup,attr,omitempty"`
+	FSync           string                      `xml:"fsync,attr,omitempty"`
 	ActivePCRBanks  *DomainTPMBackendPCRBanks   `xml:"active_pcr_banks"`
 	Source          *DomainTPMBackendSource     `xml:"source"`
 	Profile         *DomainTPMBackendProfile    `xml:"profile"`
@@ -3397,6 +3408,16 @@ func (a *DomainControllerPCITarget) MarshalXML(e *xml.Encoder, start xml.StartEl
 			xml.Name{Local: "hotplug"}, a.Hotplug,
 		})
 	}
+	if a.Speed != "" {
+		start.Attr = append(start.Attr, xml.Attr{
+			xml.Name{Local: "speed"}, a.Speed,
+		})
+	}
+	if a.Width != "" {
+		start.Attr = append(start.Attr, xml.Attr{
+			xml.Name{Local: "width"}, a.Width,
+		})
+	}
 	e.EncodeToken(start)
 	if a.NUMANode != nil {
 		node := xml.StartElement{
@@ -3438,6 +3459,10 @@ func (a *DomainControllerPCITarget) UnmarshalXML(d *xml.Decoder, start xml.Start
 			}
 		} else if attr.Name.Local == "hotplug" {
 			a.Hotplug = attr.Value
+		} else if attr.Name.Local == "speed" {
+			a.Speed = attr.Value
+		} else if attr.Name.Local == "width" {
+			a.Width = attr.Value
 		}
 	}
 	for {

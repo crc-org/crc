@@ -32,6 +32,7 @@ type DomainBackupPushDisk struct {
 	Backup      string                  `xml:"backup,attr,omitempty"`
 	BackupMode  string                  `xml:"backupmode,attr,omitempty"`
 	Incremental string                  `xml:"incremental,attr,omitempty"`
+	Sparsify    string                  `xml:"sparsify,attr,omitempty"`
 	Driver      *DomainBackupDiskDriver `xml:"driver"`
 	Target      *DomainDiskSource       `xml:"target"`
 }
