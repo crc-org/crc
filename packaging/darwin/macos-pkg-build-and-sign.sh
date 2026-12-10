@@ -45,9 +45,11 @@ version=$(cat "${BASEDIR}/VERSION")
 pkgbuild --analyze --root "${crcRootDir}" ${BASEDIR}/CrcComponents.plist
 plutil -replace BundleIsRelocatable -bool NO ${BASEDIR}/CrcComponents.plist
 
-sign "${crcBinDir}/crc"
-sign "${crcBinDir}/crc-admin-helper-darwin"
-sign "${crcBinDir}/vfkit"
+if [ ! "${NO_CODESIGN}" -eq "1" ]; then
+    sign "${crcBinDir}/crc"
+    sign "${crcBinDir}/crc-admin-helper-darwin"
+    sign "${crcBinDir}/vfkit"
+fi
 
 pkgbuild --identifier com.redhat.crc --version ${version} \
   --scripts "${BASEDIR}/scripts" \
