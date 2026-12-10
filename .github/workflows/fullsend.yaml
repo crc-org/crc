@@ -42,7 +42,7 @@ jobs:
     if: >-
       github.event_name != 'issue_comment'
       || github.event.comment.user.type != 'Bot'
-    uses: fullsend-ai/fullsend/.github/workflows/reusable-dispatch.yml@d11de3ea0dde5aa652110b6716c19e000c426df7 # v0.57.1
+    uses: fullsend-ai/fullsend/.github/workflows/reusable-dispatch.yml@c34159a7bda2872758778b456b6fb9b9e211bd62 # v0.58.0
     with:
       event_action: ${{ github.event.action }}
       install_mode: per-repo
