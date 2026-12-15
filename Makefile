@@ -2,9 +2,9 @@ all: install
 
 SHELL := /bin/bash -o pipefail
 
-OPENSHIFT_VERSION ?= 5.0.0
+OPENSHIFT_VERSION ?= 5.0.3
 OKD_VERSION ?= 5.0.0-okd-scos.4
-MICROSHIFT_VERSION ?= 5.0.0
+MICROSHIFT_VERSION ?= 5.0.3
 BUNDLE_EXTENSION = crcbundle
 CRC_VERSION = 2.65.0
 COMMIT_SHA?=$(shell git rev-parse --short=6 HEAD)
