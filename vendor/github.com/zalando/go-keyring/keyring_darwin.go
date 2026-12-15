@@ -68,10 +68,10 @@ func (k macOSXKeychain) Get(service, username string) (string, error) {
 
 // Set stores a secret in the macos keyring given a service name and a user.
 func (k macOSXKeychain) Set(service, username, password string) error {
-	// if the added secret has multiple lines or some non ascii,
-	// osx will hex encode it on return. To avoid getting garbage, we
-	// encode all passwords
-	password = base64EncodingPrefix + base64.StdEncoding.EncodeToString([]byte(password))
+	command, err := setCommand(service, username, password)
+	if err != nil {
+		return err
+	}
 
 	cmd := exec.Command(execPathKeychain, "-i")
 	stdIn, err := cmd.StdinPipe()
@@ -81,11 +81,6 @@ func (k macOSXKeychain) Set(service, username, password string) error {
 
 	if err = cmd.Start(); err != nil {
 		return err
-	}
-
-	command := fmt.Sprintf("add-generic-password -U -s %s -a %s -w %s\n", shellescape.Quote(service), shellescape.Quote(username), shellescape.Quote(password))
-	if len(command) > 4096 {
-		return ErrSetDataTooBig
 	}
 
 	if _, err := io.WriteString(stdIn, command); err != nil {
@@ -98,6 +93,25 @@ func (k macOSXKeychain) Set(service, username, password string) error {
 
 	err = cmd.Wait()
 	return err
+}
+
+// maxSecurityLineLen is the longest line, newline included, that `security -i`
+// reads whole. A longer line is split, which can hide a failed add (#153).
+const maxSecurityLineLen = 4095
+
+// setCommand returns the `security -i` line that stores password, or
+// ErrSetDataTooBig if the line is too long for `security -i` to read whole.
+func setCommand(service, username, password string) (string, error) {
+	// if the added secret has multiple lines or some non ascii,
+	// osx will hex encode it on return. To avoid getting garbage, we
+	// encode all passwords
+	password = base64EncodingPrefix + base64.StdEncoding.EncodeToString([]byte(password))
+
+	command := fmt.Sprintf("add-generic-password -U -s %s -a %s -w %s\n", shellescape.Quote(service), shellescape.Quote(username), shellescape.Quote(password))
+	if len(command) > maxSecurityLineLen {
+		return "", ErrSetDataTooBig
+	}
+	return command, nil
 }
 
 // Delete deletes a secret, identified by service & user, from the keyring.
@@ -135,6 +149,70 @@ func (k macOSXKeychain) DeleteAll(service string) error {
 
 }
 
+// ListUsers returns a list of all users for a given service
+func (k macOSXKeychain) ListUsers(service string) ([]string, error) {
+	if service == "" {
+		return []string{}, nil
+	}
+
+	// Get the default keychain since there can be multiple keychains
+	defaultKeychainOut, err := exec.Command(execPathKeychain, "default-keychain").CombinedOutput()
+	if err != nil {
+		return nil, err
+	}
+	// Take first line in case multiple default keychains are returned
+	firstLine := strings.SplitN(strings.TrimSpace(string(defaultKeychainOut)), "\n", 2)[0]
+	defaultKeychain := strings.Trim(strings.TrimSpace(firstLine), `"`)
+
+	// dump-keychain (not dump-keyring) requires a keychain path
+	out, err := exec.Command(execPathKeychain, "dump-keychain", defaultKeychain).CombinedOutput()
+	if err != nil {
+		return nil, err
+	}
+
+	var users []string
+	seenUsers := make(map[string]bool)
+	var currentKeychain, currentSvc, currentAcct string
+	lines := strings.Split(string(out), "\n")
+
+	for _, line := range lines {
+		switch {
+		case strings.HasPrefix(strings.TrimSpace(line), "keychain:"):
+			if currentKeychain == defaultKeychain && currentSvc == service && currentAcct != "" && !seenUsers[currentAcct] {
+				seenUsers[currentAcct] = true
+				users = append(users, currentAcct)
+			}
+			currentKeychain = strings.Trim(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "keychain:")), `"`)
+			currentSvc = ""
+			currentAcct = ""
+		case strings.Contains(line, `"svce"`):
+			currentSvc = parseDumpKeychainBlob(line)
+		case strings.Contains(line, `"acct"`):
+			currentAcct = parseDumpKeychainBlob(line)
+		}
+	}
+	if currentKeychain == defaultKeychain && currentSvc == service && currentAcct != "" && !seenUsers[currentAcct] {
+		users = append(users, currentAcct)
+	}
+
+	return users, nil
+}
+
+func parseDumpKeychainBlob(line string) string {
+	idx := strings.Index(line, `="`)
+	if idx == -1 {
+		return ""
+	}
+	start := idx + 2
+	end := strings.Index(line[start:], `"`)
+	if end == -1 {
+		return ""
+	}
+	return line[start : start+end]
+}
+
 func init() {
-	provider = macOSXKeychain{}
+	p := macOSXKeychain{}
+	provider = p
+	restoreProvider = func() { provider = p }
 }
