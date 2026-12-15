@@ -52,7 +52,7 @@ require (
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
 	github.com/yusufpapurcu/wmi v1.2.4
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	go.podman.io/common v0.70.0
 	go.podman.io/image/v5 v5.42.1
 	golang.org/x/crypto v0.61.0
