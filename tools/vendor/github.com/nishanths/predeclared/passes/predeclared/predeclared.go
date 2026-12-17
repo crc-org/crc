@@ -1,57 +1,55 @@
-/*
-Package predeclared provides a static analysis that finds
-declarations that shadow any of Go's predeclared identifiers. The
-list of predeclared identifiers can be found in the language
-specification.
-
-	https://golang.org/ref/spec#Predeclared_identifiers
-
-# Flags
-
-The analysis may be configured with flags. The synopsis is:
-
-	[-pkglevel] [-q] [-ignore string] [-mode string]
-
-The flags are described below.
-
-The -mode flag argument specifies the categories of issues that
-the analysis should report. The argument is a string containing
-one or more of the following letters. The default argument is the
-string "s".
-
-	d    declaration has same name as a predeclared identifier
-	s    declaration shadows a predeclared identifier
-
-Note that shadowing necessarily implies that the identifier in
-the declaration has the same name as the predeclared identifier
-being shadowed. In general the declarations reported for mode 's'
-will be a subset of the declarations reported for mode 'd'.
-
-The -ignore flag argument is a comma-separated list of
-predeclared identifier names for which the analysis will not
-report issues. For example, given the following flag argument,
-the analysis will not report issues for the predeclared
-identifiers new, min, and max. The default argument is an empty
-string.
-
-	-ignore "new,min,max"
-
-The -pkglevel flag restricts the analysis to package-level
-declarations and import declarations. By default all
-declarations are analyzed.
-
-The -q flag extends the analysis to field names (in struct type
-declarations) and method names (in method declarations and
-interface type declarations). This is applicable if the
--mode argument includes 'd'.
-*/
+// Package predeclared provides a static analysis that finds
+// declarations in Go source code that shadow any of Go's
+// predeclared identifiers.
+//
+// The list of predeclared identifiers can be found in the language
+// specification.
+//
+//	https://golang.org/ref/spec#Predeclared_identifiers
+//
+// # Flags
+//
+// The analysis may be configured with flags. The synopsis is:
+//
+//	[-pkglevel] [-q] [-ignore string] [-mode string]
+//
+// The flags are described below.
+//
+// The -mode flag specifies the categories of issues that the
+// analysis should report. The argument is a string containing one
+// or more of the following letters. The default argument is the
+// string "s".
+//
+//	d    identifier in declaration has the same name as a predeclared identifier
+//	s    declaration shadows a predeclared identifier
+//
+// Note that shadowing necessarily implies that the identifier in
+// the declaration has the same name as the predeclared identifier
+// being shadowed.
+// The declarations reported for mode 's' are a subset of the
+// declarations reported for mode 'd'.
+//
+// By default, every declaration (except those described in the
+// documentation for the -q flag) is analyzed.
+// The -pkglevel flag restricts the analysis to identifiers whose scope
+// is either the package block or the file block.
+// The -q flag extends the analysis to field declarations and method
+// names in method declarations and interface types. This is applicable
+// if the -mode argument includes 'd'.
+//
+// The -ignore flag specifies a comma-separated list of predeclared
+// identifier names for which the analysis will not report issues.
+// For example, given the following argument, the analysis will
+// not report issues for the predeclared identifiers new, min, and
+// max. The default argument is an empty string.
+//
+//	-ignore "new,min,max"
 package predeclared
 
 import (
 	"errors"
 	"fmt"
 	"go/ast"
-	"go/doc"
 	"go/token"
 	"go/types"
 	"slices"
@@ -60,31 +58,82 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+// Note: Any identifier that will be declared in the file block due to a
+// dot-imported package will start with an uppercase letter[1]. On the
+// other hand, all predeclared identifiers currently start with a
+// lowercase letter. Therefore it is currently not necessary to check
+// identifiers declared due to dot-imported packages.
+//
+// [1] Go spec, section Import declarations: "If an explicit period (.)
+// appears instead of a name, all the package's exported identifiers
+// ...", and section Exported identifiers: "the first character of the
+// identifier's name is a Unicode uppercase letter".
+
 var (
-	fMode     = string(shadow)
+	fModes    = modeSet{shadow}
 	fIgnore   = ""
 	fPkgLevel = false
 	fField    = false
 )
 
 func resetFlags() {
-	fMode = string(shadow)
+	fModes = modeSet{shadow}
 	fIgnore = ""
 	fPkgLevel = false
 	fField = false
 }
 
 func init() {
-	Analyzer.Flags.StringVar(&fMode, "mode", fMode, "select the categories of issues to report, any subset of \"ds\"")
+	Analyzer.Flags.Var(&fModes, "mode", "select the categories of issues to report, subset of the letters in \"ds\"")
 	Analyzer.Flags.StringVar(&fIgnore, "ignore", fIgnore, "ignore these predeclared identifiers, comma-separated list")
-	Analyzer.Flags.BoolVar(&fPkgLevel, "pkglevel", fPkgLevel, "analyze package-level declarations and import declarations only")
-	Analyzer.Flags.BoolVar(&fField, "q", fField, "analyze field names and method names")
+	Analyzer.Flags.BoolVar(&fPkgLevel, "pkglevel", fPkgLevel, "only analyze identifiers whose scope is package block or file block")
+	Analyzer.Flags.BoolVar(&fField, "q", fField, "analyze fields and method names")
 }
 
 var Analyzer = &analysis.Analyzer{
 	Name: "predeclared",
 	Doc:  "find declarations that shadow Go's predeclared identifiers",
 	Run:  run,
+}
+
+var predeclaredNames = func() map[string]struct{} {
+	// Per go/types documentation, the types.Universe scope
+	// contains all predeclared objects of Go.
+	result := make(map[string]struct{})
+	for _, name := range types.Universe.Names() {
+		result[name] = struct{}{}
+	}
+	return result
+}()
+
+// modeSet represents a set of mode values.
+// It also implements flag.Value.
+type modeSet []mode
+
+func (m *modeSet) String() string {
+	var buf strings.Builder
+	for _, v := range *m {
+		buf.WriteRune(rune(v))
+	}
+	return buf.String()
+}
+
+func (m *modeSet) Set(arg string) error {
+	if arg == "" {
+		return errors.New("empty string")
+	}
+	for _, letter := range arg {
+		switch v := mode(letter); v {
+		case declare, shadow:
+			if !slices.Contains(*m, v) {
+				*m = append(*m, v)
+			}
+		default:
+			return fmt.Errorf("invalid letter %c", v)
+		}
+	}
+	slices.Sort(*m)
+	return nil
 }
 
 type mode rune
@@ -94,6 +143,17 @@ const (
 	shadow  mode = 's'
 )
 
+func modeMessage(m mode) string {
+	switch m {
+	case declare:
+		return "same name as predeclared identifier"
+	case shadow:
+		return "shadows predeclared identifier"
+	default:
+		panic(fmt.Sprintf("internal error: unknown mode %v", m))
+	}
+}
+
 func run(pass *analysis.Pass) (any, error) {
 	ignore := make(map[string]struct{})
 	if fIgnore != "" {
@@ -102,121 +162,104 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 
-	modes, err := parseMode(fMode)
-	if err != nil {
-		return nil, fmt.Errorf("invalid value for flag -mode: %s", err)
-	}
-
 	cfg := config{
-		modes:        modes,
-		pkgLevelOnly: fPkgLevel,
+		modes:        fModes,
+		topLevelOnly: fPkgLevel,
 		checkFields:  fField,
 		ignore:       ignore,
 	}
+
 	for _, file := range pass.Files {
 		check(pass, &cfg, file)
 	}
 	return nil, nil
 }
 
-func parseMode(s string) ([]mode, error) {
-	if s == "" {
-		return nil, errors.New("empty string")
-	}
-	var ret []mode
-	for _, v := range s {
-		switch v := mode(v); v {
-		case declare, shadow:
-			if !slices.Contains(ret, v) {
-				ret = append(ret, v)
-			}
-		default:
-			return nil, fmt.Errorf("invalid letter %c", v)
-		}
-	}
-	slices.Sort(ret)
-	return ret, nil
-}
-
-func messagePrefix(m mode) string {
-	switch m {
-	case declare:
-		return "same name as"
-	case shadow:
-		return "shadows"
-	default:
-		panic(fmt.Sprintf("internal error: unknown mode %v", m))
-	}
-}
-
 type config struct {
 	modes        []mode
-	pkgLevelOnly bool
+	topLevelOnly bool
 	checkFields  bool // whether to check fields and methods
 	ignore       map[string]struct{}
 }
 
-func assert(v bool) {
-	if !v {
-		panic("assertion failed")
-	}
-}
-
 func shadowsPredeclared(obj types.Object) bool {
-	if !doc.IsPredeclared(obj.Name()) {
-		panic("bad object name")
+	u := types.Universe.Lookup(obj.Name())
+	if u == nil {
+		return false
 	}
 
-	u := types.Universe.Lookup(obj.Name())
-	assert(u != nil) // should not fail; see doc.IsPredeclared guard above.
+	var c types.Object
+	s := obj.Parent()
 
-	// Note that if obj is a label, field, or method, then c
-	// will be nil. The validity of the 'c == u' result still
-	// holds because u is always non-nil.
-	c := lookupWhile(obj.Parent(), obj.Name(), obj.Pos(), func(obj2 types.Object) bool { return obj2 == obj })
+	for {
+		_, c = s.LookupParent(obj.Name(), obj.Pos())
+		if obj != c || s == nil {
+			break
+		}
+		s = s.Parent()
+	}
+
 	return c == u
 }
 
 func check(pass *analysis.Pass, cfg *config, file *ast.File) {
-	// Report an object (by position) at most once per mode.
+	// Report an object (by position and name) at most once per mode.
 	//
-	// This can happen in practice when handling implicitly
-	// declared objects, such as those in type switch case
-	// clauses. Note that, in these scenarios, the objects
-	// themselves might be distinct (have different pointer
-	// values) but obj.Pos() values and obj.Name() values
-	// are the same.
-	//
-	reported := make(map[mode]map[token.Pos]struct{})
+	// This can happen in practice when handling implicitly declared
+	// objects, such as those in type switch case clauses.
+	// For instance, in the type switch case clauses scenario, there
+	// might be multiple, distinct (different pointer value)
+	// types.Object values, one for each case clause, but the obj.Pos()
+	// values and obj.Name() values are the same.
+	type reportedKey struct {
+		pos  token.Pos
+		name string
+	}
+
+	reported := make(map[mode]map[reportedKey]bool)
 	for _, mode := range cfg.modes {
-		reported[mode] = make(map[token.Pos]struct{})
+		reported[mode] = make(map[reportedKey]bool)
 	}
 
 	reportAtMostOnce := func(mode mode, pos token.Pos, name string) {
-		if _, ok := reported[mode][pos]; ok {
+		if reported[mode][reportedKey{pos, name}] {
 			return
 		}
-		pass.Reportf(pos, "%s: %s predeclared identifier", name, messagePrefix(mode))
-		reported[mode][pos] = struct{}{}
+		pass.Reportf(pos, "%s: %s", name, modeMessage(mode))
+		reported[mode][reportedKey{pos, name}] = true
 	}
 
 	for n := range ast.Preorder(file) {
 		switch x := n.(type) {
 		case *ast.Ident:
-			// go/types: "Defs maps identifiers to the objects they define (including
-			// package names, dots "." of dot-imports, and blank "_" identifiers).
-			// For identifiers that do not denote objects (e.g., the package name
-			// in package clauses, or symbolic variables t in t := x.(type) of
-			// type switch headers), the corresponding objects are nil."
-			if obj, ok := pass.TypesInfo.Defs[x]; ok && obj != nil {
+			if obj, _ := pass.TypesInfo.Defs[x]; obj != nil {
 				handleObject(obj, cfg, reportAtMostOnce)
 			}
-		case *ast.ImportSpec, *ast.CaseClause, *ast.Field:
-			if obj, ok := pass.TypesInfo.Implicits[x]; ok && obj != nil {
+
+		// Note: not necessary to handle *ast.Field here.
+		// The objects for *ast.Field nodes in the Implicits map
+		// represent unnamed function parameters or results.
+		case *ast.ImportSpec, *ast.CaseClause:
+			if obj, _ := pass.TypesInfo.Implicits[x]; obj != nil {
 				handleObject(obj, cfg, reportAtMostOnce)
 			}
 		}
 	}
+}
+
+func isTopLevel(obj types.Object) bool {
+	switch obj := obj.(type) {
+	case *types.PkgName:
+		// package name of imported package
+		return obj.Name() != "."
+	default:
+		// e.g. constant, type, variable, function (but not method) declaration
+		return isPkgLevel(obj)
+	}
+}
+
+func isPkgLevel(obj types.Object) bool {
+	return obj.Pkg() != nil && obj.Pkg().Scope().Lookup(obj.Name()) == obj
 }
 
 func handleObject(obj types.Object, cfg *config, report func(mode, token.Pos, string)) {
@@ -224,80 +267,51 @@ func handleObject(obj types.Object, cfg *config, report func(mode, token.Pos, st
 		return
 	}
 
-	if !doc.IsPredeclared(obj.Name()) {
+	if _, ok := predeclaredNames[obj.Name()]; !ok {
 		return
 	}
 
-	if cfg.pkgLevelOnly {
-		switch obj.(type) {
-		case *types.PkgName:
-			// *types.PkgName represents imported Go
-			// packages (in import declarations).
-			// Proceed below.
-			_ = obj // Dummy statement to verify code coverage.
-		default:
-			// constant, variable, type, or function.
-			if !isPkgLevel(obj) {
-				return
-			}
-		}
+	if cfg.topLevelOnly && !isTopLevel(obj) {
+		return
 	}
 
-modeloop:
 	for _, mode := range cfg.modes {
 		switch mode {
 		case declare:
 			switch obj := obj.(type) {
 			case *types.Var:
 				if obj.IsField() && !cfg.checkFields {
-					continue modeloop
+					continue
 				}
 			case *types.Func:
-				// go/types documentation for (*types.Func).Parent:
-				// "Parent returns the scope in which the object
-				// is declared. The result is nil for methods and
-				// struct fields."
-				if obj.Parent() == nil && !cfg.checkFields {
-					continue modeloop
+				// The result of Recv() is non-nil for concrete methods
+				// and abstract (interface) methods.
+				if obj.Signature().Recv() != nil && !cfg.checkFields {
+					continue
 				}
 			}
 		case shadow:
 			switch obj := obj.(type) {
 			case *types.Label:
-				// Labels cannot shadow the predeclared identifiers.
-				// See the example in 'testdata/*' file.
+				// Labels cannot not shadow the predeclared identifiers
+				// (or any identifier, for that matter).
 				// Go spec: "In contrast to other identifiers, labels are
 				// not block scoped and do not conflict with identifiers
 				// that are not labels."
-				continue modeloop
+				continue
 			case *types.Var:
 				if obj.IsField() {
-					continue modeloop
+					continue
 				}
 			case *types.Func:
-				if obj.Parent() == nil {
-					continue modeloop
+				if obj.Signature().Recv() != nil {
+					continue
 				}
 			}
 			if !shadowsPredeclared(obj) {
-				continue modeloop
+				continue
 			}
 		}
 		report(mode, obj.Pos(), obj.Name())
 	}
-}
-
-func lookupWhile(s *types.Scope, name string, pos token.Pos, f func(types.Object) bool) types.Object {
-	for {
-		_, c := s.LookupParent(name, pos)
-		if f(c) && s != nil {
-			s = s.Parent()
-			continue
-		}
-		return c
-	}
-}
-
-func isPkgLevel(obj types.Object) bool {
-	return obj.Pkg() != nil && obj.Pkg().Scope().Lookup(obj.Name()) == obj
 }

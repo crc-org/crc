@@ -5,43 +5,42 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"iter"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/analysis/passes/inspect"
-	"golang.org/x/tools/go/ast/inspector"
 )
 
-// control whether additional facts are exported,
-// for use by tests only.
+// Controls whether additional facts are exported;
+// must be set in tests only.
 var testingExtraFacts = false
 
 var Analyzer = &analysis.Analyzer{
 	Name:       "enumerated",
 	Doc:        "find declarations of enumerated types and enumerated constants",
 	Run:        run,
-	Requires:   []*analysis.Analyzer{inspect.Analyzer},
 	ResultType: reflect.TypeFor[Result](),
-	FactTypes:  []analysis.Fact{new(isEnumeratedFact)},
+	FactTypes:  []analysis.Fact{new(isEnumeratedFact), new(constantValueFact)},
 }
 
 func init() {
-	Analyzer.Flags.BoolVar(&fIota, "i", fIota, "only consider constants declared using iota")
-	Analyzer.Flags.BoolVar(&fNoBitwise, "B", fNoBitwise, "ignore constants declared using bitwise operators")
-	Analyzer.Flags.BoolVar(&fPkgLevel, "p", fPkgLevel, "only consider types and constants with top-level declarations")
+	Analyzer.Flags.BoolVar(&fNoBitwise, "B", fNoBitwise, "disregard an enumerated constant if its value uses bitwise operators")
+	Analyzer.Flags.BoolVar(&fIota, "i", fIota, "consider an enumerated constant only if its value uses iota")
+	Analyzer.Flags.BoolVar(&fPkgLevel, "p", fPkgLevel, "consider enumerated types and enumerated constants declared at top level only")
 }
 
 var (
-	fIota      = false
 	fNoBitwise = false
+	fIota      = false
 	fPkgLevel  = false
 )
 
 func resetFlags() {
-	fIota = false
 	fNoBitwise = false
+	fIota = false
 	fPkgLevel = false
 }
 
@@ -54,22 +53,19 @@ func run(pass *analysis.Pass) (any, error) {
 		rejectBitwise:   fNoBitwise,
 	})
 
-	var cs []*types.Const
+	m := make(map[*types.Named][]*types.Const)
 	for _, f := range pass.AllObjectFacts() {
 		switch ff := f.Fact.(type) {
 		case *isEnumeratedFact:
 			switch ff.Kind {
 			case "constant":
-				cs = append(cs, f.Object.(*types.Const))
+				c := f.Object.(*types.Const)
+				t := c.Type().(*types.Named)
+				m[t] = append(m[t], c)
 			}
 		}
 	}
 
-	m := make(map[*types.Named][]*types.Const)
-	for _, c := range cs {
-		t := c.Type().(*types.Named)
-		m[t] = append(m[t], c)
-	}
 	return Result(m), nil
 }
 
@@ -89,86 +85,45 @@ var bitwiseOps = map[token.Token]struct{}{
 }
 
 func find(pass *analysis.Pass, opts *options) {
-	in := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
-	var cs []*types.Const
-	constValues := make(map[*types.Const]ast.Expr) // value expressions for all const declarations
+	var (
+		valueExprs       = make(map[*types.Const]ast.Expr)
+		enumeratedConsts []*types.Const
+	)
 
-	if testingExtraFacts {
-		in.Preorder([]ast.Node{&ast.GenDecl{}}, func(n ast.Node) {
-			genDecl := n.(*ast.GenDecl)
-			if genDecl.Tok != token.TYPE {
-				return
-			}
-			for _, spec := range genDecl.Specs {
-				obj := pass.TypesInfo.Defs[spec.(*ast.TypeSpec).Name]
-				_, ok := permittedEnumeratedType(obj.Type())
-				if !ok {
-					continue
-				}
-				if opts.requirePkgLevel && !isPkgLevel(obj) {
-					continue
-				}
-				pass.ExportObjectFact(obj, &permittedTypeFact{})
-			}
-		})
+	for _, file := range pass.Files {
+		findTypes(pass, file, opts)
+		v, e := findConsts(pass, file, opts)
+		maps.Copy(valueExprs, v)
+		enumeratedConsts = append(enumeratedConsts, e...)
 	}
 
-	in.Preorder([]ast.Node{&ast.GenDecl{}}, func(n ast.Node) {
-		decl := n.(*ast.GenDecl)
-		if decl.Tok != token.CONST {
-			return
-		}
-
-		var last []ast.Expr
-		for _, spec := range decl.Specs {
-			spec := spec.(*ast.ValueSpec)
-
-			// Go spec: "an empty list is equivalent to
-			// the textual substitution of the first
-			// preceding non-empty expression list ...".
-			var values []ast.Expr
-			if spec.Values == nil {
-				values = last // implicit repetition
-			} else {
-				values, last = spec.Values, spec.Values
+	if opts.requireIota || opts.rejectBitwise {
+		localFacts := make(map[*types.Const]*constantValueFact)
+		for c, expr := range valueExprs {
+			fact := &constantValueFact{
+				Version: 1,
+				Bitwise: constantExpressionUsesBitwise(pass, expr, valueExprs),
+				Iota:    constantExpressionUsesIota(pass, expr, valueExprs),
 			}
-			assert(len(spec.Names) == len(values))
-
-			for i := 0; i < len(spec.Names); i++ {
-				obj := pass.TypesInfo.Defs[spec.Names[i]]
-				c, ok := permittedEnumeratedConstant(obj, pass.TypesInfo)
-				if !ok {
-					continue
-				}
-				if opts.requirePkgLevel && !isPkgLevel(c) {
-					continue
-				}
-				constValues[c] = values[i]
-				cs = append(cs, c)
-			}
+			localFacts[c] = fact
+			pass.ExportObjectFact(c, fact)
 		}
-	})
-
-	if opts.requireIota {
-		cs = slices.DeleteFunc(cs, func(c *types.Const) bool {
-			return !constExprUsesIota(pass, constValues[c], constValues)
-		})
-	}
-
-	if opts.rejectBitwise {
-		cs = slices.DeleteFunc(cs, func(c *types.Const) bool {
-			return constExprUsesOp(pass, bitwiseOps, constValues[c], constValues)
-		})
+		if opts.requireIota {
+			enumeratedConsts = slices.DeleteFunc(enumeratedConsts, func(c *types.Const) bool { return !localFacts[c].Iota })
+		}
+		if opts.rejectBitwise {
+			enumeratedConsts = slices.DeleteFunc(enumeratedConsts, func(c *types.Const) bool { return localFacts[c].Bitwise })
+		}
 	}
 
 	// Note that the logic in this function implies that each
 	// enumerated type in m has at least one enumerated
 	// constant.
-	// The implementation matches the behavior documented in
-	// the package comment.
+	// The implementation matches the description in the
+	// package comment.
 	//
 	m := make(map[*types.Named][]*types.Const)
-	for _, c := range cs {
+	for _, c := range enumeratedConsts {
 		t := c.Type().(*types.Named)
 		m[t] = append(m[t], c)
 	}
@@ -188,6 +143,67 @@ func find(pass *analysis.Pass, opts *options) {
 			}
 		}
 	}
+}
+
+func findTypes(pass *analysis.Pass, file *ast.File, opts *options) {
+	if !testingExtraFacts {
+		return
+	}
+
+	for decl := range genDecls(file, opts) {
+		if decl.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range decl.Specs {
+			obj := pass.TypesInfo.Defs[spec.(*ast.TypeSpec).Name]
+			_, ok := permittedEnumeratedType(obj.Type())
+			if !ok {
+				continue
+			}
+			pass.ExportObjectFact(obj, &permittedTypeFact{})
+		}
+	}
+}
+
+func findConsts(pass *analysis.Pass, file *ast.File, opts *options) (map[*types.Const]ast.Expr, []*types.Const) {
+	var (
+		resultValues = make(map[*types.Const]ast.Expr)
+		resultConsts []*types.Const
+	)
+
+	for decl := range genDecls(file, opts) {
+		if decl.Tok != token.CONST {
+			continue
+		}
+		var last []ast.Expr
+		for _, spec := range decl.Specs {
+			spec := spec.(*ast.ValueSpec)
+
+			// Go spec: "an empty list is equivalent to
+			// the textual substitution of the first
+			// preceding non-empty expression list ...".
+			var values []ast.Expr
+			if spec.Values == nil {
+				values = last // implicit repetition
+			} else {
+				values, last = spec.Values, spec.Values
+			}
+			assert(len(spec.Names) == len(values))
+
+			for i := 0; i < len(spec.Names); i++ {
+				obj := pass.TypesInfo.Defs[spec.Names[i]]
+				resultValues[obj.(*types.Const)] = values[i]
+
+				c, ok := permittedEnumeratedConstant(obj)
+				if !ok {
+					continue
+				}
+				resultConsts = append(resultConsts, c)
+			}
+		}
+	}
+
+	return resultValues, resultConsts
 }
 
 func permittedEnumeratedType(t types.Type) (*types.Named, bool) {
@@ -223,7 +239,7 @@ func permittedEnumeratedType(t types.Type) (*types.Named, bool) {
 	return n, true
 }
 
-func permittedEnumeratedConstant(obj types.Object, info *types.Info) (*types.Const, bool) {
+func permittedEnumeratedConstant(obj types.Object) (*types.Const, bool) {
 	c, ok := obj.(*types.Const)
 	if !ok {
 		return nil, false
@@ -254,10 +270,6 @@ func permittedEnumeratedConstant(obj types.Object, info *types.Info) (*types.Con
 	return c, true
 }
 
-func isPkgLevel(obj types.Object) bool {
-	return obj.Pkg() != nil && obj.Pkg().Scope().Lookup(obj.Name()) == obj
-}
-
 func isBlankIdentifier(obj types.Object) bool {
 	// Note: go/types/decl.go performs a direct comparison
 	// like this. It appears that this is the canonical way
@@ -265,66 +277,93 @@ func isBlankIdentifier(obj types.Object) bool {
 	return obj.Name() == "_"
 }
 
+func genDecls(file *ast.File, opts *options) iter.Seq[*ast.GenDecl] {
+	if opts.requirePkgLevel {
+		return func(yield func(*ast.GenDecl) bool) {
+			for _, d := range file.Decls {
+				genDecl, ok := d.(*ast.GenDecl)
+				if !ok {
+					continue
+				}
+				if !yield(genDecl) {
+					break
+				}
+			}
+		}
+	} else {
+		return func(yield func(*ast.GenDecl) bool) {
+			for n := range ast.Preorder(file) {
+				genDecl, ok := n.(*ast.GenDecl)
+				if !ok {
+					continue
+				}
+				if !yield(genDecl) {
+					break
+				}
+			}
+		}
+	}
+}
+
 var universeIota = types.Universe.Lookup("iota")
 
-func constExprUsesIota(pass *analysis.Pass, expr ast.Expr, exprs map[*types.Const]ast.Expr) bool {
-	checkobj := func(obj types.Object) bool {
+func constantExpressionUsesIota(pass *analysis.Pass, expr ast.Expr, exprs map[*types.Const]ast.Expr) bool {
+	checkIdentifier := func(obj types.Object) bool {
 		if obj.Pkg() == pass.Pkg {
 			c, ok := obj.(*types.Const)
 			if !ok {
 				return false
 			}
-			e, ok := exprs[c]
-			if !ok {
-				return false
-			}
-			return constExprUsesIota(pass, e, exprs)
+			return constantExpressionUsesIota(pass, exprs[c], exprs)
 		}
-		f := new(isEnumeratedFact)
-		return pass.ImportObjectFact(obj, f) && f.Kind == "constant"
+		f := new(constantValueFact)
+		return pass.ImportObjectFact(obj, f) && f.Iota
 	}
 
 	for n := range ast.Preorder(expr) {
 		switch n := n.(type) {
 		case *ast.Ident:
-			if obj := pass.TypesInfo.Uses[n]; obj != nil && (obj == universeIota || checkobj(obj)) {
-				return true
+			if obj := pass.TypesInfo.Uses[n]; obj != nil {
+				if obj == universeIota {
+					return true
+				}
+				if checkIdentifier(obj) {
+					return true
+				}
 			}
 		}
 	}
 	return false
 }
 
-func constExprUsesOp(pass *analysis.Pass, ops map[token.Token]struct{}, expr ast.Expr, exprs map[*types.Const]ast.Expr) bool {
-	checkobj := func(obj types.Object) bool {
+func constantExpressionUsesBitwise(pass *analysis.Pass, expr ast.Expr, exprs map[*types.Const]ast.Expr) bool {
+	checkIdentifier := func(obj types.Object) bool {
 		if obj.Pkg() == pass.Pkg {
 			c, ok := obj.(*types.Const)
 			if !ok {
 				return false
 			}
-			e, ok := exprs[c]
-			if !ok {
-				return false
-			}
-			return constExprUsesOp(pass, ops, e, exprs)
+			return constantExpressionUsesBitwise(pass, exprs[c], exprs)
 		}
-		f := new(isEnumeratedFact)
-		return pass.ImportObjectFact(obj, f) && f.Kind == "constant"
+		f := new(constantValueFact)
+		return pass.ImportObjectFact(obj, f) && f.Bitwise
 	}
 
 	for n := range ast.Preorder(expr) {
 		switch n := n.(type) {
 		case *ast.BinaryExpr:
-			if _, ok := ops[n.Op]; ok {
+			if _, ok := bitwiseOps[n.Op]; ok {
 				return true
 			}
 		case *ast.UnaryExpr:
-			if _, ok := ops[n.Op]; ok {
+			if _, ok := bitwiseOps[n.Op]; ok {
 				return true
 			}
 		case *ast.Ident:
-			if obj := pass.TypesInfo.Uses[n]; obj != nil && checkobj(obj) {
-				return true
+			if obj := pass.TypesInfo.Uses[n]; obj != nil {
+				if checkIdentifier(obj) {
+					return true
+				}
 			}
 		}
 	}
@@ -349,6 +388,7 @@ func assert(x bool) {
 }
 
 var _ analysis.Fact = (*isEnumeratedFact)(nil)
+var _ analysis.Fact = (*constantValueFact)(nil)
 
 type isEnumeratedFact struct {
 	Version int
@@ -357,6 +397,24 @@ type isEnumeratedFact struct {
 
 func (*isEnumeratedFact) AFact()           {}
 func (f *isEnumeratedFact) String() string { return "enumerated" }
+
+type constantValueFact struct {
+	Version int
+	Bitwise bool
+	Iota    bool
+}
+
+func (*constantValueFact) AFact() {}
+func (f *constantValueFact) String() string {
+	buf := []byte("constantvalue:--")
+	if f.Bitwise {
+		buf[len(buf)-2] = 'b'
+	}
+	if f.Iota {
+		buf[len(buf)-1] = 'i'
+	}
+	return string(buf)
+}
 
 // The following fact types are emitted only in tests.
 
