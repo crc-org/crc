@@ -30,6 +30,7 @@ func New(settings *config.ExhaustiveSettings) *goanalysis.Linter {
 			"d":          settings.DefaultSignifiesExhaustive,
 			"e":          settings.ExplicitExhaustive || settings.ExplicitExhaustiveSwitch || settings.ExplicitExhaustiveMap,
 			"defrequire": settings.DefaultCaseRequired,
+			"casenil":    settings.CaseNilRequired,
 			// Should be managed with `linters.exclusions.generated`.
 			"g": true,
 		}
@@ -72,6 +73,8 @@ func New(settings *config.ExhaustiveSettings) *goanalysis.Linter {
 
 		enuCfg = map[string]any{
 			"p": settings.PackageScopeOnly,
+			"i": settings.OnlyIotaConstants,
+			"B": settings.DisregardConstantsBitwise,
 		}
 	}
 

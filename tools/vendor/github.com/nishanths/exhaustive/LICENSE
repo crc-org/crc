@@ -1,3 +1,5 @@
+# exhaustive
+
 Copyright (c) 2020, Nishanth Shanmugham
 All rights reserved.
 
@@ -22,43 +24,25 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
----
+# Go
 
-Parts of the testdata content originated from code in the Go spec
-and the standard Go library.
+Parts of the testdata content in the following files originated
+from code in the Go spec.
 
-Copyright 2009 The Go Authors.
+    passes/enumerated/testdata/analysis/enum/typ/file.go
 
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
+Parts of the testdata content in the following files originated
+from code in the standard Go library.
 
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-   * Neither the name of Google LLC nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
+    passes/enumerated/testdata/analysis/enum/iotavalue/filemode.go
+    passes/enumerated/testdata/analysis/enum/iotavalue_nobitwise/filemode.go
+    passes/enumerated/testdata/analysis/enum/nobitwise/filemode.go
+    passes/enumerated/testdata/analysis/enum/typ/filemode.go
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+The comment testing logic in the following files is partly based on
+code from package go/ast file commentmap_test.go in the standard Go library.
 
----
-
-Parts of the analysis driver were modeled after source code in
-golang.org/x/tools.
+    passes/exhaustive/comment_test.go
 
 Copyright 2009 The Go Authors.
 

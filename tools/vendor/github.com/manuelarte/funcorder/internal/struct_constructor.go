@@ -39,7 +39,7 @@ func funcCanBeConstructor(n *ast.FuncDecl) bool {
 
 	for _, prefix := range []string{"new", "must"} {
 		if strings.HasPrefix(strings.ToLower(n.Name.Name), prefix) &&
-			len(n.Name.Name) > len(prefix) { // TODO(ldez): bug if the name is just `New`.
+			len(n.Name.Name) >= len(prefix) {
 			return true
 		}
 	}

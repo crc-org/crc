@@ -4,14 +4,14 @@
 # 4d63.com/gochecknoglobals v0.2.2
 ## explicit; go 1.18
 4d63.com/gochecknoglobals/checknoglobals
-# charm.land/lipgloss/v2 v2.0.6
-## explicit; go 1.25.0
+# charm.land/lipgloss/v2 v2.1.1
+## explicit; go 1.26.0
 charm.land/lipgloss/v2
 # codeberg.org/chavacava/garif v0.2.1
 ## explicit; go 1.25
 codeberg.org/chavacava/garif
-# codeberg.org/polyfloyd/go-errorlint v1.9.0
-## explicit; go 1.24.0
+# codeberg.org/polyfloyd/go-errorlint v1.9.1
+## explicit; go 1.26.0
 codeberg.org/polyfloyd/go-errorlint/errorlint
 # dev.gaijin.team/go/exhaustruct/v4 v4.0.0
 ## explicit; go 1.24
@@ -79,8 +79,8 @@ github.com/MirrexOne/unqueryvet
 github.com/MirrexOne/unqueryvet/internal/analyzer
 github.com/MirrexOne/unqueryvet/internal/analyzer/sqlbuilders
 github.com/MirrexOne/unqueryvet/pkg/config
-# github.com/OpenPeeDeeP/depguard/v2 v2.2.1
-## explicit; go 1.23.0
+# github.com/OpenPeeDeeP/depguard/v2 v2.3.0
+## explicit; go 1.26.0
 github.com/OpenPeeDeeP/depguard/v2
 github.com/OpenPeeDeeP/depguard/v2/internal/utils
 # github.com/alecthomas/chroma/v2 v2.27.0
@@ -135,8 +135,8 @@ github.com/bombsimon/wsl/v5
 # github.com/breml/bidichk v0.3.4
 ## explicit; go 1.26.0
 github.com/breml/bidichk/pkg/bidichk
-# github.com/breml/errchkjson v0.4.1
-## explicit; go 1.23.0
+# github.com/breml/errchkjson v0.5.0
+## explicit; go 1.26.0
 github.com/breml/errchkjson
 # github.com/butuzov/ireturn v0.4.1
 ## explicit; go 1.25.0
@@ -249,7 +249,7 @@ github.com/fsnotify/fsnotify/internal
 # github.com/fzipp/gocyclo v0.6.0
 ## explicit; go 1.18
 github.com/fzipp/gocyclo
-# github.com/ghostiam/protogetter v1.0.1
+# github.com/ghostiam/protogetter v1.0.2
 ## explicit; go 1.26.0
 github.com/ghostiam/protogetter
 # github.com/go-critic/go-critic v0.15.0
@@ -287,16 +287,11 @@ github.com/go-viper/mapstructure/v2/internal/errors
 # github.com/go-xmlfmt/xmlfmt v1.1.3
 ## explicit
 github.com/go-xmlfmt/xmlfmt
-# github.com/gobwas/glob v0.2.3
-## explicit
+# github.com/gobwas/glob v1.0.0
+## explicit; go 1.22.0
 github.com/gobwas/glob
-github.com/gobwas/glob/compiler
-github.com/gobwas/glob/match
+github.com/gobwas/glob/internal/debug
 github.com/gobwas/glob/syntax
-github.com/gobwas/glob/syntax/ast
-github.com/gobwas/glob/syntax/lexer
-github.com/gobwas/glob/util/runes
-github.com/gobwas/glob/util/strings
 # github.com/godoc-lint/godoc-lint v0.11.4
 ## explicit; go 1.26.0
 github.com/godoc-lint/godoc-lint/pkg/analysis
@@ -315,8 +310,8 @@ github.com/godoc-lint/godoc-lint/pkg/config
 github.com/godoc-lint/godoc-lint/pkg/inspect
 github.com/godoc-lint/godoc-lint/pkg/model
 github.com/godoc-lint/godoc-lint/pkg/util
-# github.com/gofrs/flock v0.13.1
-## explicit; go 1.25.0
+# github.com/gofrs/flock v0.13.2
+## explicit; go 1.26.0
 github.com/gofrs/flock
 # github.com/golang/protobuf v1.5.3
 ## explicit; go 1.9
@@ -328,9 +323,6 @@ github.com/golang/protobuf/ptypes/timestamp
 # github.com/golangci/asciicheck v0.5.0
 ## explicit; go 1.23.0
 github.com/golangci/asciicheck
-# github.com/golangci/canonicalheader v0.0.0-20260928145534-e18e5c5a078f
-## explicit; go 1.26.0
-github.com/golangci/canonicalheader
 # github.com/golangci/dupl v0.0.0-20260401084720-c99c5cf5c202
 ## explicit; go 1.22.0
 github.com/golangci/dupl/job
@@ -346,7 +338,7 @@ github.com/golangci/go-printf-func-name/pkg/analyzer
 ## explicit; go 1.26.0
 github.com/golangci/gofmt
 github.com/golangci/gofmt/internal
-# github.com/golangci/golangci-lint/v2 v2.15.0
+# github.com/golangci/golangci-lint/v2 v2.16.0
 ## explicit; go 1.26.0
 github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 github.com/golangci/golangci-lint/v2/internal/cache
@@ -516,7 +508,7 @@ github.com/golangci/golangci-lint/v2/pkg/report
 github.com/golangci/golangci-lint/v2/pkg/result
 github.com/golangci/golangci-lint/v2/pkg/result/processors
 github.com/golangci/golangci-lint/v2/pkg/timeutils
-# github.com/golangci/golines v0.16.0
+# github.com/golangci/golines v0.16.1
 ## explicit; go 1.26.0
 github.com/golangci/golines/shorten
 github.com/golangci/golines/shorten/internal
@@ -619,6 +611,9 @@ github.com/kulti/thelper/pkg/analyzer
 # github.com/kunwardeep/paralleltest v1.0.16
 ## explicit; go 1.23.0
 github.com/kunwardeep/paralleltest/pkg/paralleltest
+# github.com/lasiar/canonicalheader v1.1.3
+## explicit; go 1.26.0
+github.com/lasiar/canonicalheader
 # github.com/ldez/exptostd v0.4.5
 ## explicit; go 1.24.0
 github.com/ldez/exptostd
@@ -629,14 +624,14 @@ github.com/ldez/gomoddirectives
 ## explicit; go 1.24.0
 github.com/ldez/grignotin/goenv
 github.com/ldez/grignotin/gomod
-# github.com/ldez/structtags v0.6.1
+# github.com/ldez/structtags v0.6.2
 ## explicit; go 1.24.0
 github.com/ldez/structtags/parser
 # github.com/ldez/tagliatelle v0.8.0
 ## explicit; go 1.25.0
 github.com/ldez/tagliatelle
-# github.com/ldez/usetesting v0.5.0
-## explicit; go 1.23.0
+# github.com/ldez/usetesting v0.5.1
+## explicit; go 1.26.0
 github.com/ldez/usetesting
 # github.com/leonklingele/grouper v1.1.2
 ## explicit; go 1.18
@@ -659,8 +654,8 @@ github.com/magiconair/properties
 ## explicit; go 1.23.0
 github.com/manuelarte/embeddedstructfieldcheck/analyzer
 github.com/manuelarte/embeddedstructfieldcheck/internal
-# github.com/manuelarte/funcorder v0.6.0
-## explicit; go 1.25.0
+# github.com/manuelarte/funcorder v0.6.1
+## explicit; go 1.26.0
 github.com/manuelarte/funcorder/analyzer
 github.com/manuelarte/funcorder/internal
 # github.com/maratori/testableexamples v1.0.1
@@ -714,12 +709,12 @@ github.com/muesli/cancelreader
 # github.com/nakabonne/nestif v0.3.1
 ## explicit; go 1.15
 github.com/nakabonne/nestif
-# github.com/nishanths/exhaustive v0.15.0
+# github.com/nishanths/exhaustive v0.18.0
 ## explicit; go 1.26.0
 github.com/nishanths/exhaustive/internal/passes/finder
 github.com/nishanths/exhaustive/passes/enumerated
 github.com/nishanths/exhaustive/passes/exhaustive
-# github.com/nishanths/predeclared v0.3.0
+# github.com/nishanths/predeclared v0.4.0
 ## explicit; go 1.26.0
 github.com/nishanths/predeclared/passes/predeclared
 # github.com/nunnatsa/ginkgolinter v0.24.0
@@ -801,8 +796,8 @@ github.com/quasilyte/regex/syntax
 # github.com/quasilyte/stdinfo v0.0.0-20220114132959-f7386bf02567
 ## explicit; go 1.17
 github.com/quasilyte/stdinfo
-# github.com/raeperd/recvcheck v0.3.1
-## explicit; go 1.25.0
+# github.com/raeperd/recvcheck v0.3.2
+## explicit; go 1.26.0
 github.com/raeperd/recvcheck
 # github.com/randall77/makefat v0.0.0-20210315173500-7ddd0e42c844
 ## explicit; go 1.13
@@ -841,8 +836,8 @@ github.com/sashamelentyev/interfacebloat/pkg/analyzer
 ## explicit; go 1.23.0
 github.com/sashamelentyev/usestdlibvars/pkg/analyzer
 github.com/sashamelentyev/usestdlibvars/pkg/analyzer/internal/mapping
-# github.com/securego/gosec/v2 v2.29.0
-## explicit; go 1.25.0
+# github.com/securego/gosec/v2 v2.30.0
+## explicit; go 1.26.0
 github.com/securego/gosec/v2
 github.com/securego/gosec/v2/analyzers
 github.com/securego/gosec/v2/cwe
@@ -859,7 +854,7 @@ github.com/sivchari/containedctx
 # github.com/sonatard/noctx v0.5.1
 ## explicit; go 1.23.0
 github.com/sonatard/noctx
-# github.com/sourcegraph/go-diff v0.9.0
+# github.com/sourcegraph/go-diff v0.11.0
 ## explicit; go 1.20
 github.com/sourcegraph/go-diff/diff
 # github.com/spf13/afero v1.15.0
@@ -876,7 +871,7 @@ github.com/spf13/cobra
 # github.com/spf13/jwalterweatherman v1.1.0
 ## explicit
 github.com/spf13/jwalterweatherman
-# github.com/spf13/pflag v1.0.10
+# github.com/spf13/pflag v1.1.0
 ## explicit; go 1.12
 github.com/spf13/pflag
 # github.com/spf13/viper v1.12.0
@@ -896,8 +891,8 @@ github.com/ssgreg/nlreturn/v2/pkg/nlreturn
 # github.com/stbenjam/no-sprintf-host-port v0.3.1
 ## explicit; go 1.24.0
 github.com/stbenjam/no-sprintf-host-port/pkg/analyzer
-# github.com/stretchr/objx v0.5.3
-## explicit; go 1.20
+# github.com/stretchr/objx v0.8.0
+## explicit; go 1.25
 github.com/stretchr/objx
 # github.com/stretchr/testify v1.12.1
 ## explicit; go 1.17
@@ -912,10 +907,10 @@ github.com/subosito/gotenv
 # github.com/tetafro/godot v1.5.6
 ## explicit; go 1.22
 github.com/tetafro/godot
-# github.com/timakin/bodyclose v0.0.0-20260723120731-857993a2939c
-## explicit; go 1.22
+# github.com/timakin/bodyclose v0.0.0-20261107224203-8bb60b19bea4
+## explicit; go 1.22.0
 github.com/timakin/bodyclose/passes/bodyclose
-# github.com/timonwong/loggercheck v0.13.0
+# github.com/timonwong/loggercheck v0.13.1
 ## explicit; go 1.26.0
 github.com/timonwong/loggercheck
 github.com/timonwong/loggercheck/internal/checkers
@@ -952,8 +947,8 @@ github.com/uudashr/iface/unusedmethod
 # github.com/xen0n/gosmopolitan v1.3.0
 ## explicit; go 1.23.0
 github.com/xen0n/gosmopolitan
-# github.com/xo/terminfo v1.0.0
-## explicit; go 1.19
+# github.com/xo/terminfo v1.2.0
+## explicit; go 1.25
 github.com/xo/terminfo
 # github.com/yagipy/maintidx v1.0.0
 ## explicit; go 1.17
@@ -995,7 +990,7 @@ go.uber.org/zap/internal/exit
 go.uber.org/zap/internal/pool
 go.uber.org/zap/internal/stacktrace
 go.uber.org/zap/zapcore
-# go.yaml.in/yaml/v3 v3.0.5
+# go.yaml.in/yaml/v3 v3.0.6
 ## explicit; go 1.16
 go.yaml.in/yaml/v3
 # golang.org/x/exp/typeparams v0.0.0-20260811152304-ee035b5b010f
@@ -1022,8 +1017,8 @@ golang.org/x/telemetry/counter
 golang.org/x/telemetry/internal/counter
 golang.org/x/telemetry/internal/mmap
 golang.org/x/telemetry/internal/telemetry
-# golang.org/x/text v0.41.0
-## explicit; go 1.25.0
+# golang.org/x/text v0.43.0
+## explicit; go 1.26.0
 golang.org/x/text/feature/plural
 golang.org/x/text/internal
 golang.org/x/text/internal/catmsg
@@ -1399,6 +1394,6 @@ mvdan.cc/gofumpt/internal/govendor/go/doc/comment
 mvdan.cc/gofumpt/internal/govendor/go/format
 mvdan.cc/gofumpt/internal/govendor/go/printer
 mvdan.cc/gofumpt/internal/version
-# mvdan.cc/unparam v0.0.0-20260823230713-2fa3d841b0c8
+# mvdan.cc/unparam v0.0.0-20261102141913-394cd0a56cd5
 ## explicit; go 1.26.0
 mvdan.cc/unparam/check

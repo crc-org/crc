@@ -137,6 +137,10 @@ func (a *analyzer) checkFunc(pass *analysis.Pass, ft *ast.FuncType, block *ast.B
 		return
 	}
 
+	if block == nil {
+		return
+	}
+
 	ast.Inspect(block, func(n ast.Node) bool {
 		switch v := n.(type) {
 		case *ast.SelectorExpr:
