@@ -592,7 +592,7 @@ github.com/secure-systems-lab/go-securesystemslib/encrypted
 # github.com/segmentio/analytics-go/v3 v3.4.0
 ## explicit; go 1.17
 github.com/segmentio/analytics-go/v3
-# github.com/shirou/gopsutil/v4 v4.26.11
+# github.com/shirou/gopsutil/v4 v4.26.12
 ## explicit; go 1.26.0
 github.com/shirou/gopsutil/v4/common
 github.com/shirou/gopsutil/v4/cpu
