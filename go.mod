@@ -43,7 +43,7 @@ require (
 	github.com/r3labs/sse/v2 v2.10.0
 	github.com/sebrandon1/grab v1.2.6
 	github.com/segmentio/analytics-go/v3 v3.4.0
-	github.com/shirou/gopsutil/v4 v4.26.11
+	github.com/shirou/gopsutil/v4 v4.26.12
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/cast v1.10.0
 	github.com/spf13/cobra v1.10.2
